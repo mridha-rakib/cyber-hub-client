@@ -20,17 +20,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up pnpm (version from packageManager)
+        uses: pnpm/action-setup@v4
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+          cache: pnpm
 
       - name: Install dependencies (locked)
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Lint
-        run: npm run lint
+        run: pnpm run lint
 
       # Next.js 16 generates route/layout types (.next/types) separately from
       # a full build. A fresh checkout has no .next/types yet, so a standalone
@@ -41,10 +44,10 @@ jobs:
       # and deterministic in CI without weakening strictness or touching
       # application source.
       - name: Generate Next.js route/layout types
-        run: npx next typegen
+        run: pnpm exec next typegen
 
       - name: Typecheck
-        run: npm run typecheck
+        run: pnpm run typecheck
 
       - name: Build
-        run: npm run build
+        run: pnpm run build

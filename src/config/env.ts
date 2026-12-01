@@ -8,7 +8,14 @@ import { z } from "zod";
  * they will be validated the first time this module is imported.
  */
 const envSchema = z.object({
-  NEXT_PUBLIC_API_URL: z.url().default("http://localhost:8000/api/v1"),
+  /**
+   * Browser-facing API base. Either an absolute URL (local development) or a
+   * same-origin path such as `/api/v1` (hosted Cloud UAT, where `src/proxy.ts`
+   * forwards it to the API server-side).
+   */
+  NEXT_PUBLIC_API_URL: z
+    .union([z.url(), z.string().regex(/^\/[A-Za-z0-9/_-]*$/, "must be an absolute URL or a /path")])
+    .default("http://localhost:8000/api/v1"),
   /**
    * Public site origin used for canonical URLs, Open Graph URLs, the sitemap
    * and robots.txt (Wave 8G). Optional: without it those absolute URLs are
