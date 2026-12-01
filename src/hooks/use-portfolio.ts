@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { SortOrderUpdate } from "@/features/portfolio/portfolio-editing";
 import type { CertificateDisplayInput, PublicationInput } from "@/services/portfolio.service";
 import { portfolioService } from "@/services/portfolio.service";
 import type {
@@ -231,5 +232,53 @@ export function useRemovePortfolioCertificate() {
   return useMutation({
     mutationFn: (certificateId: string) => portfolioService.removeCertificate(certificateId),
     onSuccess: invalidate,
+  });
+}
+
+// --- Ordering (Wave 7X) ---------------------------------------------------------
+export type PortfolioOrderKind =
+  | "projects"
+  | "links"
+  | "skills"
+  | "certifications"
+  | "evidence"
+  | "achievements"
+  | "certificates";
+
+/** Each save sends `{ sortOrder }` only, so consent and content are untouched. */
+const sortOrderSavers: Record<
+  PortfolioOrderKind,
+  (id: string, sortOrder: number) => Promise<unknown>
+> = {
+  projects: (id, sortOrder) => portfolioService.updateProject(id, { sortOrder }),
+  links: (id, sortOrder) => portfolioService.updateLink(id, { sortOrder }),
+  skills: (id, sortOrder) => portfolioService.updateSkill(id, { sortOrder }),
+  certifications: (id, sortOrder) => portfolioService.updateCertification(id, { sortOrder }),
+  evidence: (id, sortOrder) => portfolioService.updateEvidence(id, { sortOrder }),
+  achievements: (id, sortOrder) => portfolioService.updateAchievement(id, { sortOrder }),
+  certificates: (id, sortOrder) => portfolioService.updateCertificateDisplay(id, { sortOrder }),
+};
+
+/**
+ * Persists a planned reorder (see `planMove`) one item at a time, then always
+ * re-reads the portfolio — on success and on failure — so the list shows the
+ * order the server actually holds, never an assumed one.
+ */
+export function useReorderPortfolioItems() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      kind,
+      updates,
+    }: {
+      kind: PortfolioOrderKind;
+      updates: SortOrderUpdate[];
+    }) => {
+      const save = sortOrderSavers[kind];
+      for (const update of updates) {
+        await save(update.id, update.sortOrder);
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: portfolioKeys.own }),
   });
 }

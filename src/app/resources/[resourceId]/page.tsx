@@ -7,6 +7,7 @@ import { useParams } from "next/navigation";
 import { ErrorState, NotFoundState, PageLoading } from "@/components/common/states";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ResourceBookmarkControl } from "@/features/learning-content/bookmark-button";
 import {
   formatDate,
   PlainText,
@@ -20,8 +21,9 @@ import { readResourceContent } from "@/types/resource";
 /**
  * UI-PUB-003: one published resource (API-RES-002). Draft, archived and
  * missing resources are the same 404. Text is escaped plain text with line
- * breaks kept (UI-DEC-025); links follow UI-DEC-026. No bookmark or progress
- * controls in Wave 7C (UI-DEC-031).
+ * breaks kept (UI-DEC-025); links follow UI-DEC-026. Wave 7G adds the
+ * learner bookmark control (API-RES-004/005, plus the owner-approved D3
+ * saved-state lookup via API-RES-003). Progress controls stay unmounted.
  */
 export default function ResourceDetailPage() {
   const { resourceId } = useParams<{ resourceId: string }>();
@@ -72,6 +74,9 @@ export default function ResourceDetailPage() {
                     ))}
                   </ul>
                 )}
+                <div className="pt-1">
+                  <ResourceBookmarkControl resourceId={resource.id} />
+                </div>
               </CardHeader>
               <CardContent className="flex flex-col gap-6">
                 {content.summary && (

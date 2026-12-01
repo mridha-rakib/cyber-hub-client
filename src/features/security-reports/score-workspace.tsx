@@ -1,14 +1,11 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Calculator, Gauge, History, Info } from "lucide-react";
+import { ArrowLeft, ArrowRight, Calculator, History } from "lucide-react";
 import Link from "next/link";
-import { useId, useState } from "react";
 import { LoadMore } from "@/components/common/load-more";
 import { EmptyState } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ScoreSnapshot } from "@/features/business-security/business-security-ui";
 import { CONSULTING_SERVICE_LABELS, shortReference } from "@/features/consulting/consulting-labels";
 import {
@@ -18,18 +15,13 @@ import {
   SectionHeading,
   WorkspaceSkeleton,
 } from "@/features/consulting/consulting-ui";
-import {
-  describeSecurityWorkError,
-  type SecurityWorkFailure,
-} from "@/features/security-work/security-work-errors";
+import { CalculateScorePanel } from "@/features/security-score/calculate-score-panel";
 import { assessmentHref } from "@/features/security-work/security-work-labels";
 import { AssessmentStatusBadge } from "@/features/security-work/security-work-status";
-import { FailureAlert } from "@/features/security-work/security-work-ui";
 import type { OperationalAudience } from "@/hooks/use-consulting";
 import { flattenCursorPages } from "@/hooks/use-cursor-pagination";
-import { useAssessmentScores, useCalculateScore } from "@/hooks/use-security-reports";
+import { useAssessmentScores } from "@/hooks/use-security-reports";
 import { useAssessment } from "@/hooks/use-security-work";
-import { showNotification } from "@/stores/notification.store";
 import type { Assessment } from "@/types/security-work";
 import { scoreWorkspaceHref } from "./report-rules";
 
@@ -70,7 +62,7 @@ export function ScorePanel({
   );
 }
 
-/** UI-CON-007 / UI-ADM-024 — score history and the methodology-gated calculation. */
+/** UI-CON-007 / UI-ADM-024 — score history and the BMSS-1.0 calculation (Wave 8C). */
 export function ScoreWorkspace({
   audience,
   assessmentId,
@@ -112,7 +104,7 @@ export function ScoreWorkspace({
               <SectionHeading icon={Calculator} title="Calculate score" />
             </CardHeader>
             <CardContent>
-              <CalculateScore audience={audience} assessmentId={assessmentId} />
+              <CalculateScorePanel audience={audience} assessment={assessment.data} />
             </CardContent>
           </Card>
         </aside>
@@ -158,7 +150,7 @@ function ScoreHistory({
       <EmptyState
         className="min-h-0 py-8"
         title="No score snapshots yet"
-        description="Snapshots appear here once a score has been calculated with an approved methodology."
+        description="Snapshots appear here once a score has been calculated for the completed assessment."
       />
     );
   }
@@ -178,101 +170,6 @@ function ScoreHistory({
         onLoadMore={() => query.fetchNextPage()}
         onRetry={() => query.fetchNextPage()}
       />
-    </div>
-  );
-}
-
-/**
- * API-SCR-001 (D6D-2). While GAP-009 is open an authorised request answers
- * 409 SCORE_METHODOLOGY_NOT_CONFIGURED: the panel then shows "No methodology
- * configured" for as long as it is mounted, keeps the action disabled and
- * never retries or fabricates a score. There is no methodology-status call.
- */
-function CalculateScore({
-  audience,
-  assessmentId,
-}: {
-  audience: OperationalAudience;
-  assessmentId: string;
-}) {
-  const ids = useId();
-  const mutation = useCalculateScore(audience, assessmentId);
-  const [methodologyVersion, setMethodologyVersion] = useState("");
-  const [inputError, setInputError] = useState<string | null>(null);
-  const [failure, setFailure] = useState<SecurityWorkFailure | null>(null);
-  const [unavailable, setUnavailable] = useState(false);
-
-  const submit = async () => {
-    setFailure(null);
-    if (!methodologyVersion.trim()) {
-      setInputError("Enter the approved methodology version.");
-      return;
-    }
-    setInputError(null);
-    try {
-      await mutation.mutateAsync(methodologyVersion.trim());
-      showNotification({ type: "success", message: "Score snapshot recorded." });
-      setMethodologyVersion("");
-    } catch (error) {
-      const next = describeSecurityWorkError(error, {
-        subject: "score",
-        action: "calculate the score",
-      });
-      if (next.kind === "methodology-unavailable") setUnavailable(true);
-      else setFailure(next);
-    }
-  };
-
-  return (
-    <div className="space-y-4">
-      <p className="text-sm leading-6 text-muted-foreground">
-        A score is calculated by the platform from an approved methodology version. Numeric scores
-        are never entered by hand.
-      </p>
-      {unavailable && (
-        <div className="flex items-start gap-3 rounded-xl bg-muted/60 p-3.5" role="status">
-          <Gauge className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <div className="space-y-1 text-sm">
-            <p id={`${ids}-unavailable`} className="font-medium">
-              No methodology configured
-            </p>
-            <p className="text-muted-foreground">
-              An approved scoring methodology isn&apos;t configured yet, so no score was calculated.
-              Existing snapshots stay available.
-            </p>
-          </div>
-        </div>
-      )}
-      <div className="space-y-1.5">
-        <Label htmlFor={`${ids}-methodology`}>Methodology version</Label>
-        <Input
-          id={`${ids}-methodology`}
-          value={methodologyVersion}
-          onChange={(event) => setMethodologyVersion(event.target.value)}
-          disabled={unavailable || mutation.isPending}
-          aria-invalid={Boolean(inputError)}
-          aria-describedby={inputError ? `${ids}-methodology-error` : undefined}
-        />
-        {inputError && (
-          <p id={`${ids}-methodology-error`} className="text-sm text-destructive" role="alert">
-            {inputError}
-          </p>
-        )}
-      </div>
-      <Button
-        className="w-full"
-        disabled={unavailable || mutation.isPending}
-        aria-describedby={unavailable ? `${ids}-unavailable` : undefined}
-        onClick={submit}
-      >
-        <Calculator aria-hidden="true" />
-        {mutation.isPending ? "Calculating…" : "Calculate score"}
-      </Button>
-      <p className="flex items-start gap-2 text-xs text-muted-foreground">
-        <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        Requires a current authorised scope for this assessment.
-      </p>
-      {failure && <FailureAlert failure={failure} />}
     </div>
   );
 }

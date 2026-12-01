@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { assignmentResultMessage } from "@/features/internship-admin/task-management";
 import { useIssueCertificate, useRevokeCertificate } from "@/hooks/use-certificate";
 import { useAdminEnrollment, useAssignTasks, useInternshipTasks } from "@/hooks/use-internship";
 import { isApiError } from "@/lib/errors/api-error";
@@ -21,7 +22,9 @@ export default function AdminEnrollmentDetailPage() {
   const tasksQuery = useInternshipTasks(enrollment?.internshipId ?? "");
   const assignTasks = useAssignTasks(enrollmentId);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [assigned, setAssigned] = useState(false);
+  const [assignResult, setAssignResult] = useState<string | null>(null);
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
 
   const issueCertificate = useIssueCertificate(enrollmentId);
   const [skillsInput, setSkillsInput] = useState("");
@@ -48,9 +51,16 @@ export default function AdminEnrollmentDetailPage() {
   };
 
   const handleAssign = async () => {
-    await assignTasks.mutateAsync([...selected]);
-    setSelected(new Set());
-    setAssigned(true);
+    setAssignResult(null);
+    setAssignError(null);
+    try {
+      const created = await assignTasks.mutateAsync([...selected]);
+      setAssignResult(assignmentResultMessage(selected.size, created.length));
+      setSelected(new Set());
+    } catch {
+      // The selection is kept so the assignment can be retried.
+      setAssignError("The tasks were not assigned. Try again.");
+    }
   };
 
   return (
@@ -93,8 +103,15 @@ export default function AdminEnrollmentDetailPage() {
               <label htmlFor={`task-${task.id}`}>{task.title}</label>
             </div>
           ))}
-          {assigned && (
-            <p className="text-sm text-muted-foreground">Tasks assigned successfully.</p>
+          {assignResult && (
+            <p className="text-sm text-muted-foreground" role="status">
+              {assignResult}
+            </p>
+          )}
+          {assignError && (
+            <p className="text-sm text-destructive" role="alert">
+              {assignError}
+            </p>
           )}
           <Button onClick={handleAssign} disabled={assignTasks.isPending || selected.size === 0}>
             {assignTasks.isPending ? "Assigning…" : "Assign selected tasks"}
@@ -128,14 +145,29 @@ export default function AdminEnrollmentDetailPage() {
                     variant="destructive"
                     disabled={!revokeReason.trim() || revokeCertificate.isPending}
                     onClick={async () => {
-                      const updated = await revokeCertificate.mutateAsync(revokeReason);
-                      setIssuedCertificate(updated);
-                      setRevokeReason("");
+                      setRevokeError(null);
+                      try {
+                        const updated = await revokeCertificate.mutateAsync(revokeReason);
+                        setIssuedCertificate(updated);
+                        setRevokeReason("");
+                      } catch (error) {
+                        // The reason is kept; a 409 means it was already revoked elsewhere.
+                        setRevokeError(
+                          isApiError(error) && error.status === 409
+                            ? "This certificate is no longer in an issued state. Reload the page to see its current status."
+                            : "The certificate was not revoked. Try again.",
+                        );
+                      }
                     }}
                   >
                     Revoke
                   </Button>
                 </div>
+              )}
+              {revokeError && (
+                <p className="text-sm text-destructive" role="alert">
+                  {revokeError}
+                </p>
               )}
             </div>
           ) : (

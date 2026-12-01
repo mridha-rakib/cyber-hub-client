@@ -7,6 +7,7 @@
  * Wave 6 concern and are deliberately not modelled here.
  */
 
+import type { ScoreCategoryId } from "@/features/security-score/bmss";
 import type { ConsultingService } from "@/types/consulting";
 
 export const ASSESSMENT_STATUSES = ["PLANNED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;
@@ -44,6 +45,8 @@ export interface Finding {
   employerId: string;
   title: string;
   severity: FindingSeverity;
+  /** Wave 8C: Security Score category; null only for findings created before it existed. */
+  scoreCategory: ScoreCategoryId | null;
   description: string | null;
   evidenceSummary: string | null;
   recommendation: string;
@@ -60,6 +63,7 @@ export interface Finding {
 export interface FindingCreateInput {
   title: string;
   severity: FindingSeverity;
+  scoreCategory: ScoreCategoryId;
   description?: string;
   evidenceSummary?: string;
   recommendation: string;
@@ -69,6 +73,7 @@ export interface FindingCreateInput {
 export interface FindingUpdateInput {
   title?: string;
   severity?: FindingSeverity;
+  scoreCategory?: ScoreCategoryId;
   description?: string;
   evidenceSummary?: string;
   recommendation?: string;

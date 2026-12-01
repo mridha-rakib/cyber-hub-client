@@ -27,16 +27,18 @@ import { analyseDraftContent, hasNarrativeText } from "./report-content";
 import {
   markReadyParentLockReason,
   REPORT_STATUS_MEANING,
+  releaseParentLockReason,
   reportActionsFor,
   submitParentLockReason,
 } from "./report-rules";
 
-type Pending = "submit" | "ready" | "return" | "supersede";
+type Pending = "submit" | "ready" | "return" | "release" | "supersede";
 
 const SUCCESS: Record<ReportTransitionInput["command"], string> = {
   "submit-review": "Report submitted for review.",
   "mark-ready": "Report marked ready for release.",
   "return-to-draft": "Report returned to draft.",
+  release: "Report released. Its PDF was generated and the client can now view and download it.",
   supersede: "Report superseded.",
 };
 
@@ -44,6 +46,7 @@ const ACTION_COPY: Record<ReportTransitionInput["command"], string> = {
   "submit-review": "submit this report for review",
   "mark-ready": "mark this report ready for release",
   "return-to-draft": "return this report to draft",
+  release: "release this report",
   supersede: "supersede this report",
 };
 
@@ -57,8 +60,9 @@ function LockNote({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Report workflow actions (API-RPT-005/006/007, disabled API-RPT-008,
- * API-RPT-009). Only actions the actor may take in the current state are
+ * Report workflow actions (API-RPT-005/006/007/008/009). Release (Wave 8B)
+ * generates the client PDF on the server; success is shown only after the
+ * API confirms it. Only actions the actor may take in the current state are
  * offered; each sends the loaded stateVersion and, on a conflict, the report
  * is re-read for the user to review — never resubmitted automatically.
  */
@@ -73,7 +77,6 @@ export function ReportActions({
   parentStatus: AssessmentStatus | undefined;
   unsavedChanges: boolean;
 }) {
-  const releaseReasonId = useId();
   const transition = useReportTransition(audience, report.id);
   const refreshReport = useRefreshReport(audience, report.id);
   const [confirming, setConfirming] = useState<Pending | null>(null);
@@ -92,6 +95,7 @@ export function ReportActions({
       : !hasFindings
         ? "Include at least one finding before submitting."
         : submitParentLockReason(parentStatus);
+  const releaseBlocker = releaseParentLockReason(parentStatus);
   const readyBlocker =
     markReadyParentLockReason(parentStatus) ??
     (!hasText || !hasFindings
@@ -239,22 +243,37 @@ export function ReportActions({
           </Button>
         ))}
 
-      {actions.release && (
-        <div className="space-y-2">
+      {actions.release &&
+        (releaseBlocker ? (
+          <LockNote>{releaseBlocker}</LockNote>
+        ) : confirming === "release" ? (
+          <ConfirmPanel
+            title="Release this report to the client?"
+            confirmLabel={pending ? "Generating PDF and releasing…" : "Confirm release"}
+            pending={pending}
+            onConfirm={() => run({ command: "release", expectedStateVersion: report.stateVersion })}
+            onCancel={() => setConfirming(null)}
+          >
+            <p>
+              A PDF is generated from the current content and the {report.includedFindings.length}{" "}
+              included finding{report.includedFindings.length === 1 ? "" : "s"} and stored as the
+              released version. The client organisation can then view and download it.
+            </p>
+            <p>
+              Release can&apos;t be undone. Corrections need a newer report version, released and
+              then used to supersede this one.
+            </p>
+          </ConfirmPanel>
+        ) : (
           <Button
             size="lg"
             className="w-full"
-            disabled
-            aria-describedby={releaseReasonId}
-            type="button"
+            disabled={pending || confirming !== null}
+            onClick={() => open("release")}
           >
             <Upload aria-hidden="true" /> Release to client
           </Button>
-          <p id={releaseReasonId} className="text-sm text-muted-foreground">
-            Report file policy not configured.
-          </p>
-        </div>
-      )}
+        ))}
 
       {actions.supersede &&
         (confirming === "supersede" ? (

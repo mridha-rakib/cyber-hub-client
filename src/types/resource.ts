@@ -80,3 +80,19 @@ export function readResourceContent(content: unknown): Required<ResourceContent>
     links,
   };
 }
+
+/**
+ * Wave 7G API-RES-003 item (owner decision D2): the unchanged public
+ * resource projection plus when the current learner saved it. Only currently
+ * PUBLISHED resources are listed.
+ */
+export interface ResourceBookmark {
+  resource: PublicResource;
+  bookmarkedAt: string;
+}
+
+/** Wave 7G API-RES-004 response (D2). */
+export interface ResourceBookmarkSaved {
+  resourceId: string;
+  bookmarkedAt: string;
+}

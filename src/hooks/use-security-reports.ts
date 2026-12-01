@@ -7,6 +7,7 @@ import { useCursorPagination } from "@/hooks/use-cursor-pagination";
 import { securityWorkKeys } from "@/hooks/use-security-work";
 import {
   type ReportListParams,
+  type ScoreCalculateInput,
   type ScoreListParams,
   securityReportService,
   securityScoreService,
@@ -131,6 +132,7 @@ export const useReplaceReportFindings = (audience: OperationalAudience, reportId
 
 export type ReportTransitionInput =
   | { command: "submit-review" | "mark-ready"; expectedStateVersion: number }
+  | { command: "release"; expectedStateVersion: number }
   | { command: "return-to-draft"; expectedStateVersion: number; reason: string }
   | { command: "supersede"; expectedStateVersion: number; replacementReportId: string };
 
@@ -143,6 +145,8 @@ export const useReportTransition = (audience: OperationalAudience, reportId: str
           input.expectedStateVersion,
           input.reason,
         );
+      case "release":
+        return securityReportService.release(reportId, input.expectedStateVersion);
       case "supersede":
         return securityReportService.supersede(
           reportId,
@@ -154,12 +158,11 @@ export const useReportTransition = (audience: OperationalAudience, reportId: str
     }
   });
 
-// API-SCR-001 — expected to answer 409 while GAP-009 is open; never retried.
+// API-SCR-001 (Wave 8C) — never retried automatically.
 export function useCalculateScore(audience: OperationalAudience, assessmentId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (methodologyVersion: string) =>
-      securityScoreService.calculate(assessmentId, methodologyVersion),
+    mutationFn: (input: ScoreCalculateInput) => securityScoreService.calculate(assessmentId, input),
     meta: inlineErrors,
     onSuccess: () =>
       queryClient.invalidateQueries({

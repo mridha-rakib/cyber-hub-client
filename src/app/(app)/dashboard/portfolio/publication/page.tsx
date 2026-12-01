@@ -3,13 +3,19 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { LoadMore } from "@/components/common/load-more";
 import { ErrorState, PageLoading } from "@/components/common/states";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { useOwnCertificates } from "@/hooks/use-certificate";
+import { Skeleton } from "@/components/ui/skeleton";
+import { RoleGate } from "@/features/consulting/role-gate";
+import { CertificateOrderList } from "@/features/portfolio/certificate-order-list";
+import { nextSortOrder } from "@/features/portfolio/portfolio-editing";
+import { useOwnCertificatePages } from "@/hooks/use-certificate";
+import { flattenCursorPages } from "@/hooks/use-cursor-pagination";
 import {
   useAddOrUpdatePortfolioCertificate,
   useOwnPortfolio,
@@ -17,10 +23,24 @@ import {
   useUpdatePublication,
 } from "@/hooks/use-portfolio";
 
-/** UI-LRN-005 Portfolio Publication & certificate linking. */
+/**
+ * UI-LRN-005 Portfolio Publication & certificate linking. Learner-only: the
+ * portfolio and certificate hooks mount only inside the gate.
+ */
 export default function PortfolioPublicationPage() {
-  const { data, isPending, isError, refetch } = useOwnPortfolio();
-  const { data: ownCertificates } = useOwnCertificates();
+  return (
+    <RoleGate requiredRole="ROLE_LEARNER">
+      <PortfolioPublication />
+    </RoleGate>
+  );
+}
+
+function PortfolioPublication() {
+  const { data, isPending, isError, isFetching, refetch } = useOwnPortfolio();
+  // Wave 7K: the picker pages through API-CER-003. Linked state still comes only
+  // from the portfolio (API-PORT-002); loading pages never adds, removes or publishes.
+  const certificatePages = useOwnCertificatePages();
+  const ownCertificates = flattenCursorPages(certificatePages.data);
   const updatePublication = useUpdatePublication();
   const addOrUpdateCertificate = useAddOrUpdatePortfolioCertificate();
   const removeCertificate = useRemovePortfolioCertificate();
@@ -94,7 +114,20 @@ export default function PortfolioPublicationPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
-          {!ownCertificates || ownCertificates.length === 0 ? (
+          {certificatePages.isPending ? (
+            <div className="flex flex-col gap-2" role="status" aria-busy="true">
+              <span className="sr-only">Loading your certificates</span>
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-11 w-full" />
+            </div>
+          ) : certificatePages.isError && !certificatePages.data ? (
+            <ErrorState
+              className="min-h-0 p-2"
+              title="Couldn't load your certificates"
+              description="Your portfolio and its certificate settings are unchanged."
+              onRetry={() => certificatePages.refetch()}
+            />
+          ) : ownCertificates.length === 0 ? (
             <p className="text-sm text-muted-foreground">No certificates issued yet.</p>
           ) : (
             ownCertificates.map((certificate) => {
@@ -103,9 +136,9 @@ export default function PortfolioPublicationPage() {
               return (
                 <div
                   key={certificate.id}
-                  className="flex items-center justify-between rounded-lg border p-2 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2 text-sm"
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
                     <span>{certificate.programmeTitleSnapshot}</span>
                     <StatusBadge status={certificate.status} />
                   </div>
@@ -139,7 +172,11 @@ export default function PortfolioPublicationPage() {
                           ? removeCertificate.mutate(certificate.id)
                           : addOrUpdateCertificate.mutate({
                               certificateId: certificate.id,
-                              input: { isPublic: false, sortOrder: 0 },
+                              // Wave 7X: a newly linked certificate goes to the end of the display order.
+                              input: {
+                                isPublic: false,
+                                sortOrder: nextSortOrder(data.certificates),
+                              },
                             })
                       }
                     >
@@ -150,6 +187,33 @@ export default function PortfolioPublicationPage() {
               );
             })
           )}
+          {ownCertificates.length > 0 && (
+            <LoadMore
+              hasMore={Boolean(certificatePages.hasNextPage)}
+              isLoading={certificatePages.isFetchingNextPage}
+              isError={certificatePages.isFetchNextPageError}
+              onLoadMore={() => certificatePages.fetchNextPage()}
+              onRetry={() => certificatePages.fetchNextPage()}
+            />
+          )}
+          {(certificatePages.data?.pages.length ?? 0) > 1 && !certificatePages.hasNextPage && (
+            <p className="text-sm text-muted-foreground">
+              You&apos;ve reached the end of your certificates.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Certificate display order</CardTitle>
+          <CardDescription>
+            Set the order certificates appear in on your portfolio. Moving a certificate never
+            changes whether it is public.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CertificateOrderList certificates={data.certificates} isRefreshing={isFetching} />
         </CardContent>
       </Card>
     </div>

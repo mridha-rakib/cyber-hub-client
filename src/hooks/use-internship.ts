@@ -1,7 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { internshipService, type ListParams } from "@/services/internship.service";
+import { useCursorPagination } from "@/hooks/use-cursor-pagination";
+import {
+  internshipService,
+  type ListParams,
+  type SubmissionCreateInput,
+  type SubmissionResubmitInput,
+} from "@/services/internship.service";
 
 export const internshipKeys = {
   all: ["internships"] as const,
@@ -10,6 +16,8 @@ export const internshipKeys = {
   published: (id: string) => [...internshipKeys.all, "published", "detail", id] as const,
   adminList: (params: ListParams & { status?: string; q?: string }) =>
     [...internshipKeys.all, "admin", "list", params] as const,
+  publishedPages: () => [...internshipKeys.all, "published", "pages"] as const,
+  adminPages: () => [...internshipKeys.all, "admin", "pages"] as const,
   admin: (id: string) => [...internshipKeys.all, "admin", "detail", id] as const,
   tasks: (internshipId: string) => [...internshipKeys.all, "tasks", internshipId] as const,
 };
@@ -22,11 +30,16 @@ export const applicationKeys = {
   adminList: (params: ListParams & { status?: string; internshipId?: string }) =>
     [...applicationKeys.all, "admin", "list", params] as const,
   admin: (id: string) => [...applicationKeys.all, "admin", "detail", id] as const,
+  /** Cursor-page families (Wave 7J). Distinct from the array "list" keys the dashboards use. */
+  ownPages: () => [...applicationKeys.all, "own", "pages"] as const,
+  adminPages: () => [...applicationKeys.all, "admin", "pages"] as const,
 };
 
 export const enrollmentKeys = {
   all: ["internship-enrollments"] as const,
   ownList: (params: ListParams) => [...enrollmentKeys.all, "own", "list", params] as const,
+  /** Cursor-page family (Wave 7K). Distinct from the array ownList key the dashboard uses. */
+  ownPages: () => [...enrollmentKeys.all, "own", "pages"] as const,
   own: (id: string) => [...enrollmentKeys.all, "own", "detail", id] as const,
   ownTaskAssignments: (id: string) =>
     [...enrollmentKeys.all, "own", "task-assignments", id] as const,
@@ -39,6 +52,8 @@ export const submissionKeys = {
   own: (id: string) => [...submissionKeys.all, "own", "detail", id] as const,
   reviewList: (params: ListParams & { status?: string }) =>
     [...submissionKeys.all, "review", "list", params] as const,
+  /** Cursor-page family (Wave 7J). Distinct from the array reviewList key. */
+  reviewPages: () => [...submissionKeys.all, "review", "pages"] as const,
   review: (id: string) => [...submissionKeys.all, "review", "detail", id] as const,
 };
 
@@ -49,6 +64,24 @@ export function usePublishedInternships(params: ListParams = {}) {
     queryKey: internshipKeys.publishedList(params),
     queryFn: () => internshipService.listPublished(params),
   });
+}
+
+/** API-INT-001 as "Load more" pages (Wave 8H). */
+export function usePublishedInternshipPages(params: ListParams = {}) {
+  return useCursorPagination(
+    internshipKeys.publishedPages(),
+    params,
+    internshipService.listPublishedPage,
+  );
+}
+
+/** API-INT-009 as filtered "Load more" pages (Wave 8H). A filter change is a new query. */
+export function useAdminInternshipPages(params: ListParams & { status?: string; q?: string } = {}) {
+  return useCursorPagination(
+    internshipKeys.adminPages(),
+    params,
+    internshipService.listAdminInternshipsPage,
+  );
 }
 
 export function usePublishedInternship(internshipId: string) {
@@ -79,6 +112,18 @@ export function useOwnApplications(params: ListParams & { status?: string } = {}
   });
 }
 
+/**
+ * API-APP-002 Load More pages (Wave 7J). The filters (status, limit) form the
+ * query identity, so a filter change starts a new sequence with no cursor.
+ */
+export function useOwnApplicationPages(params: ListParams & { status?: string } = {}) {
+  return useCursorPagination(
+    applicationKeys.ownPages(),
+    params,
+    internshipService.listOwnApplicationsPage,
+  );
+}
+
 export function useOwnApplication(applicationId: string) {
   return useQuery({
     queryKey: applicationKeys.own(applicationId),
@@ -94,6 +139,15 @@ export function useOwnEnrollments(params: ListParams = {}) {
     queryKey: enrollmentKeys.ownList(params),
     queryFn: () => internshipService.listOwnEnrollments(params),
   });
+}
+
+/** API-ENR-001 Load More pages (Wave 7K); the limit forms the query identity. */
+export function useOwnEnrollmentPages(params: ListParams = {}) {
+  return useCursorPagination(
+    enrollmentKeys.ownPages(),
+    params,
+    internshipService.listOwnEnrollmentsPage,
+  );
 }
 
 export function useOwnEnrollment(enrollmentId: string) {
@@ -117,8 +171,8 @@ export function useOwnTaskAssignments(enrollmentId: string) {
 export function useCreateSubmission(assignmentId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (evidenceText: string) =>
-      internshipService.createSubmission(assignmentId, evidenceText),
+    mutationFn: (input: SubmissionCreateInput) =>
+      internshipService.createSubmission(assignmentId, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: submissionKeys.all });
       queryClient.invalidateQueries({ queryKey: enrollmentKeys.all });
@@ -137,8 +191,7 @@ export function useOwnSubmission(submissionId: string) {
 export function useResubmit(submissionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { expectedStateVersion: number; evidenceText: string }) =>
-      internshipService.resubmit(submissionId, input),
+    mutationFn: (input: SubmissionResubmitInput) => internshipService.resubmit(submissionId, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: submissionKeys.own(submissionId) });
     },
@@ -152,6 +205,17 @@ export function useReviewQueue(params: ListParams & { status?: string } = {}) {
     queryKey: submissionKeys.reviewList(params),
     queryFn: () => internshipService.listReview(params),
   });
+}
+
+/** API-REV-001 Load More pages (Wave 7J); filters form the query identity. */
+export function useReviewQueuePages(
+  params: ListParams & { status?: string; internshipId?: string } = {},
+) {
+  return useCursorPagination(
+    submissionKeys.reviewPages(),
+    params,
+    internshipService.listReviewPage,
+  );
 }
 
 export function useReviewSubmission(submissionId: string) {
@@ -241,6 +305,19 @@ export function useCreateInternship() {
   });
 }
 
+/**
+ * API-INT-004 (Wave 7O). Resolves only after the programme queries have been
+ * refetched, so the screen shows the server's saved values on success.
+ */
+export function useUpdateInternship(internshipId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { expectedStateVersion: number; title?: string; description?: string }) =>
+      internshipService.updateInternship(internshipId, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: internshipKeys.all }),
+  });
+}
+
 function useInternshipTransition(
   internshipId: string,
   fn: (id: string, version: number) => Promise<unknown>,
@@ -295,10 +372,28 @@ export function useCreateTask(internshipId: string) {
   });
 }
 
+/** API-TSK-003 (Wave 7O). Resolves after the programme's task list is refetched. */
+export function useUpdateTask(internshipId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      taskId,
+      input,
+    }: {
+      taskId: string;
+      input: { title?: string; description?: string };
+    }) => internshipService.updateTask(taskId, input),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: internshipKeys.tasks(internshipId) }),
+  });
+}
+
 export function useDeleteTask(internshipId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (taskId: string) => internshipService.deleteTask(taskId),
+    // Wave 8H: the task list explains a rejected delete inline (409 history).
+    meta: { inlineErrors: true },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: internshipKeys.tasks(internshipId) });
     },
@@ -314,6 +409,17 @@ export function useAdminApplications(
     queryKey: applicationKeys.adminList(params),
     queryFn: () => internshipService.listAdminApplications(params),
   });
+}
+
+/** API-APP-004 Load More pages (Wave 7J); filters form the query identity. */
+export function useAdminApplicationPages(
+  params: ListParams & { status?: string; internshipId?: string } = {},
+) {
+  return useCursorPagination(
+    applicationKeys.adminPages(),
+    params,
+    internshipService.listAdminApplicationsPage,
+  );
 }
 
 export function useAdminApplication(applicationId: string) {

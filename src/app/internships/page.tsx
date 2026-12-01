@@ -2,14 +2,20 @@
 
 import Link from "next/link";
 
+import { LoadMore } from "@/components/common/load-more";
 import { EmptyState, ErrorState, PageLoading } from "@/components/common/states";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { APP_NAME } from "@/constants";
-import { usePublishedInternships } from "@/hooks/use-internship";
+import { flattenCursorPages } from "@/hooks/use-cursor-pagination";
+import { usePublishedInternshipPages } from "@/hooks/use-internship";
 
 export default function InternshipCataloguePage() {
-  const { data, isPending, isError, refetch } = usePublishedInternships({ limit: 20 });
+  // Wave 8H: every published programme is reachable via "Load more" (newest first).
+  const pages = usePublishedInternshipPages({ limit: 20 });
+  const data = pages.data ? flattenCursorPages(pages.data) : undefined;
+  const { isPending, refetch } = pages;
+  const isError = pages.isError && !pages.data;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -42,6 +48,17 @@ export default function InternshipCataloguePage() {
                 </Card>
               </Link>
             ))}
+          </div>
+        )}
+        {pages.data && (
+          <div className="mt-4">
+            <LoadMore
+              hasMore={Boolean(pages.hasNextPage)}
+              isLoading={pages.isFetchingNextPage}
+              isError={pages.isFetchNextPageError}
+              onLoadMore={() => pages.fetchNextPage()}
+              onRetry={() => pages.fetchNextPage()}
+            />
           </div>
         )}
       </main>

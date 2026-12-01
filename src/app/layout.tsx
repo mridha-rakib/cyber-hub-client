@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
-import { APP_NAME } from "@/constants";
+import { PUBLIC_BRAND, PUBLIC_BRAND_DESCRIPTION } from "@/config/public-navigation";
+import { SITE_URL } from "@/lib/public-metadata";
 import { Providers } from "./providers";
 import "./globals.css";
 
@@ -16,8 +17,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: APP_NAME,
-  description: "Production-ready Next.js 16 application.",
+  title: { default: PUBLIC_BRAND, template: `%s · ${PUBLIC_BRAND}` },
+  description: PUBLIC_BRAND_DESCRIPTION,
+  // Absolute canonical/Open Graph URLs only when a public site URL is configured (Wave 8G).
+  ...(SITE_URL ? { metadataBase: new URL(SITE_URL) } : {}),
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

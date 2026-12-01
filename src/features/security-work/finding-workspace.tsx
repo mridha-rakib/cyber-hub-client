@@ -17,6 +17,7 @@ import {
   SectionHeading,
   WorkspaceSkeleton,
 } from "@/features/consulting/consulting-ui";
+import { SCORE_CATEGORY_INFO } from "@/features/security-score/bmss";
 import type { OperationalAudience } from "@/hooks/use-consulting";
 import { useAssessment, useFinding } from "@/hooks/use-security-work";
 import type { Assessment, Finding } from "@/types/security-work";
@@ -108,7 +109,14 @@ function FindingWorkspaceContent({
         title={<span className="break-words">{finding.title}</span>}
         meta={
           <p className="text-sm text-muted-foreground">
-            Recorded {formatConsultingDateTime(finding.createdAt)}
+            Recorded {formatConsultingDateTime(finding.createdAt)} · Score category:{" "}
+            {finding.scoreCategory ? (
+              SCORE_CATEGORY_INFO[finding.scoreCategory].label
+            ) : (
+              <span className="font-medium text-amber-800 dark:text-amber-300">
+                not set (required before a score can be calculated)
+              </span>
+            )}
           </p>
         }
         actions={

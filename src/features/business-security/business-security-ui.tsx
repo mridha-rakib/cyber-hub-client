@@ -2,6 +2,7 @@
 
 import { Gauge } from "lucide-react";
 import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
 import { formatConsultingDate } from "@/features/consulting/consulting-labels";
 import { FINDING_SEVERITY_LABELS } from "@/features/security-work/security-work-labels";
 import { FindingStatusBadge, SeverityBadge } from "@/features/security-work/security-work-status";
@@ -13,6 +14,16 @@ import {
   type SecurityScoreView,
 } from "@/types/business-security";
 import { FINDING_SEVERITIES } from "@/types/security-work";
+import {
+  classificationLabel,
+  coverageSummary,
+  formatScore,
+  SCORE_LIMITATION_TEXT,
+  scoreBarWidth,
+  scoreCategoryRows,
+} from "./score-display";
+
+export { formatScore } from "./score-display";
 
 export const BUSINESS_SECURITY_HREF = "/business/security";
 export const businessSecurityHref = {
@@ -25,25 +36,12 @@ export const businessSecurityHref = {
   report: (id: string) => `${BUSINESS_SECURITY_HREF}/reports/${id}`,
 };
 
-/**
- * Score values are JSON numbers (D6C-3) shown as received: 87.5 stays 87.5,
- * a genuine 0 stays 0. Null is never passed here — callers render an
- * unavailable state instead.
- */
-export function formatScore(value: number): string {
-  return value.toLocaleString("en-GB", { maximumFractionDigits: 2 });
-}
-
 /** A simple 0-100 bar; no bands, grades or colour-coded risk levels. */
 export function ScoreBar({ value }: { value: number | null }) {
+  const width = scoreBarWidth(value);
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
-      {value !== null && (
-        <div
-          className="h-full rounded-full bg-foreground/60"
-          style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
-        />
-      )}
+      {width !== null && <div className="h-full rounded-full bg-foreground/60" style={{ width }} />}
     </div>
   );
 }
@@ -74,42 +72,49 @@ export function ScoreSnapshot({
   score: SecurityScoreView;
   heading?: string;
 }) {
+  const band = classificationLabel(score.classification);
+  const coverage = coverageSummary(score.categoryCoverage);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-muted-foreground">{heading}</p>
-          <p className="text-3xl font-semibold tabular-nums">
-            {formatScore(score.overallScore)}
-            <span className="text-base font-normal text-muted-foreground"> / 100</span>
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="text-3xl font-semibold tabular-nums">
+              {formatScore(score.overallScore)}
+              <span className="text-base font-normal text-muted-foreground"> / 100</span>
+            </span>
+            {band && (
+              <Badge variant="outline" className="text-sm">
+                <span className="sr-only">Classification: </span>
+                {band}
+              </Badge>
+            )}
           </p>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Calculated {formatConsultingDate(score.calculatedAt)} · Methodology{" "}
-          <span className="font-mono">{score.methodologyVersion}</span>
-        </p>
+        <div className="space-y-0.5 text-xs text-muted-foreground sm:text-right">
+          <p>
+            Calculated {formatConsultingDate(score.calculatedAt)} · Methodology{" "}
+            <span className="font-mono">{score.methodologyVersion}</span>
+          </p>
+          {coverage && <p>{coverage}</p>}
+        </div>
       </div>
       <ScoreBar value={score.overallScore} />
       <dl className="grid gap-3 sm:grid-cols-2">
-        {SCORE_CATEGORIES.map(({ key, label }) => {
-          const value = score[key];
-          return (
-            <div key={key} className="space-y-1.5">
-              <div className="flex items-baseline justify-between gap-2 text-sm">
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="tabular-nums">
-                  {value === null ? (
-                    <span className="text-muted-foreground">Not scored</span>
-                  ) : (
-                    formatScore(value)
-                  )}
-                </dd>
-              </div>
-              <ScoreBar value={value} />
+        {scoreCategoryRows(score, SCORE_CATEGORIES).map(({ key, label, value, display }) => (
+          <div key={key} className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-2 text-sm">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className={cn("tabular-nums", value === null && "text-muted-foreground")}>
+                {display}
+              </dd>
             </div>
-          );
-        })}
+            <ScoreBar value={value} />
+          </div>
+        ))}
       </dl>
+      <p className="text-xs leading-5 text-muted-foreground">{SCORE_LIMITATION_TEXT}</p>
     </div>
   );
 }

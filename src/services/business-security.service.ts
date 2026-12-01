@@ -1,5 +1,6 @@
 import type { z } from "zod";
-
+import { ApiError, isApiError } from "@/lib/errors/api-error";
+import { looksLikePdf, safePdfFileName } from "@/lib/files/pdf-download";
 import {
   assessmentClientViewSchema,
   cursorMetaSchema,
@@ -76,9 +77,9 @@ async function parsePage<T>(
 }
 
 /**
- * Business security reads (API Contract v1.5). Report download
- * (API-RPT-012) is intentionally absent: while GAP-013 is open
- * `downloadAvailable` is false and the UI never requests the file.
+ * Business security reads (API Contract v1.5). Wave 8B: the released report
+ * PDF (API-RPT-012) is fetched through the authenticated client as a Blob,
+ * only when the report says `downloadAvailable`; never a storage URL.
  */
 export const businessSecurityService = {
   // API-SCR-003
@@ -110,4 +111,41 @@ export const businessSecurityService = {
   // API-RPT-011
   getReport: (reportId: string): Promise<SecurityReportClientDetail> =>
     parseOne(api.get(`/business/security/reports/${reportId}`), securityReportClientDetailSchema),
+  // API-RPT-012
+  async downloadReport(
+    reportId: string,
+    versionNo: number,
+  ): Promise<{ blob: Blob; fileName: string }> {
+    try {
+      const response = await api.get<Blob>(`/business/security/reports/${reportId}/download`, {
+        responseType: "blob",
+        timeout: 60_000,
+      });
+      if (!looksLikePdf(new Uint8Array(await response.data.slice(0, 5).arrayBuffer()))) {
+        throw ApiError.fromResponse(502, undefined);
+      }
+      return {
+        blob: new Blob([response.data], { type: "application/pdf" }),
+        fileName: safePdfFileName(
+          response.headers["content-disposition"] as string | undefined,
+          `bytemedic-security-report-v${versionNo}.pdf`,
+        ),
+      };
+    } catch (error) {
+      throw await withJsonErrorBody(error);
+    }
+  },
 };
+
+/**
+ * With `responseType: "blob"` an error body arrives as a Blob, so its
+ * `{ error: { code } }` must be re-read to tell e.g. the D6-3 gate apart.
+ */
+async function withJsonErrorBody(error: unknown): Promise<unknown> {
+  if (!isApiError(error) || !(error.data instanceof Blob)) return error;
+  try {
+    return ApiError.fromResponse(error.status, JSON.parse(await error.data.text()), error);
+  } catch {
+    return error;
+  }
+}

@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { SCORE_CATEGORY_IDS, SCORE_CATEGORY_INFO } from "@/features/security-score/bmss";
 import type { OperationalAudience } from "@/hooks/use-consulting";
 import {
   useCreateFinding,
@@ -48,6 +49,7 @@ import { FailureAlert } from "./security-work-ui";
 const findingFormSchema = z.object({
   title: z.string().trim().min(1, "Enter a title for the finding"),
   severity: z.enum(FINDING_SEVERITIES, { message: "Choose a severity" }),
+  scoreCategory: z.enum(SCORE_CATEGORY_IDS, { message: "Choose a score category" }),
   description: z.string().trim(),
   evidenceSummary: z.string().trim(),
   recommendation: z.string().trim().min(1, "Enter the remediation guidance"),
@@ -61,6 +63,7 @@ type ContentField = keyof FindingFormOutput;
 const CONTENT_FIELDS: ContentField[] = [
   "title",
   "severity",
+  "scoreCategory",
   "description",
   "evidenceSummary",
   "recommendation",
@@ -69,6 +72,7 @@ const CONTENT_FIELDS: ContentField[] = [
 const FIELD_LABELS: Record<ContentField, string> = {
   title: "Title",
   severity: "Severity",
+  scoreCategory: "Score category",
   description: "Technical description",
   evidenceSummary: "Evidence summary",
   recommendation: "Recommendation",
@@ -77,15 +81,18 @@ const FIELD_LABELS: Record<ContentField, string> = {
 const EMPTY_VALUES: DefaultValues<FindingFormValues> = {
   title: "",
   severity: undefined,
+  scoreCategory: undefined,
   description: "",
   evidenceSummary: "",
   recommendation: "",
 };
 
-function valuesOf(finding: Finding): FindingFormValues {
+function valuesOf(finding: Finding): DefaultValues<FindingFormValues> {
   return {
     title: finding.title,
     severity: finding.severity,
+    // A legacy (pre-Wave 8C) finding has no category: the user must choose one.
+    scoreCategory: finding.scoreCategory ?? undefined,
     description: finding.description ?? "",
     evidenceSummary: finding.evidenceSummary ?? "",
     recommendation: finding.recommendation,
@@ -97,6 +104,7 @@ function toCreatePayload(values: FindingFormOutput): FindingCreateInput {
   return {
     title: values.title,
     severity: values.severity,
+    scoreCategory: values.scoreCategory,
     recommendation: values.recommendation,
     ...(values.description ? { description: values.description } : {}),
     ...(values.evidenceSummary ? { evidenceSummary: values.evidenceSummary } : {}),
@@ -113,6 +121,7 @@ function toUpdatePayload(values: FindingFormOutput, baseline: Finding) {
   const cleared: ContentField[] = [];
   if (values.title !== baseline.title) changes.title = values.title;
   if (values.severity !== baseline.severity) changes.severity = values.severity;
+  if (values.scoreCategory !== baseline.scoreCategory) changes.scoreCategory = values.scoreCategory;
   if (values.recommendation !== baseline.recommendation) {
     changes.recommendation = values.recommendation;
   }
@@ -287,6 +296,12 @@ export function EditFindingForm({
         aria-label="Edit finding"
         noValidate
       >
+        {baseline.scoreCategory === null && (
+          <LockNotice>
+            This finding was recorded before score categories existed. Choose its score category: a
+            security score can't be calculated while any finding is uncategorised.
+          </LockNotice>
+        )}
         <FindingFields form={form} />
 
         {stale && editable && (
@@ -310,7 +325,11 @@ export function EditFindingForm({
                       value={
                         key === "severity"
                           ? FINDING_SEVERITY_LABELS[finding.severity]
-                          : (finding[key] ?? "")
+                          : key === "scoreCategory"
+                            ? finding.scoreCategory
+                              ? SCORE_CATEGORY_INFO[finding.scoreCategory].label
+                              : ""
+                            : (finding[key] ?? "")
                       }
                     />
                   ))}
@@ -379,6 +398,7 @@ function FindingFields({ form }: { form: FindingForm }) {
     <div className="space-y-5">
       <TextField form={form} name="title" label="Title" />
       <SeverityField form={form} />
+      <ScoreCategoryField form={form} />
       <TextAreaField
         form={form}
         name="description"
@@ -456,6 +476,47 @@ function SeverityField({ form }: { form: FindingForm }) {
             </p>
           )}
         </fieldset>
+      )}
+    />
+  );
+}
+
+const selectClassName =
+  "h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30";
+
+/** Wave 8C: the BMSS-1.0 category this finding counts against. */
+function ScoreCategoryField({ form }: { form: FindingForm }) {
+  return (
+    <FormField
+      control={form.control}
+      name="scoreCategory"
+      render={({ field }) => (
+        <FormItem>
+          <FormLabel>Score category</FormLabel>
+          <FormControl>
+            <select
+              className={selectClassName}
+              name={field.name}
+              ref={field.ref}
+              value={field.value ?? ""}
+              onChange={(event) => field.onChange(event.target.value || undefined)}
+              onBlur={field.onBlur}
+            >
+              <option value="" disabled>
+                Choose a category…
+              </option>
+              {SCORE_CATEGORY_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {SCORE_CATEGORY_INFO[id].label}
+                </option>
+              ))}
+            </select>
+          </FormControl>
+          <FormDescription>
+            The Security Score category this finding reduces. Required for every finding.
+          </FormDescription>
+          <FormMessage />
+        </FormItem>
       )}
     />
   );

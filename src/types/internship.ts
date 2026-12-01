@@ -91,6 +91,18 @@ export interface Submission {
   updatedAt: string;
 }
 
+/**
+ * Wave 7Z: one evidence file attached to a submitted version (safe metadata
+ * only; bytes come from API-FILE-002, which re-authorizes every download).
+ */
+export interface SubmissionAttachment {
+  id: string;
+  contentType: string;
+  sizeBytes: number;
+  fileName: string;
+  createdAt: string;
+}
+
 export interface SubmissionVersion {
   id: string;
   submissionId: string;
@@ -99,6 +111,34 @@ export interface SubmissionVersion {
   evidenceMetadata: Record<string, unknown>;
   createdByUserId: string;
   createdAt: string;
+  /** Wave 7Z: ATTACHED files of this version (absent from older API builds). */
+  attachments?: SubmissionAttachment[];
+}
+
+/**
+ * Wave 7Z Option B: a file uploaded before submission (API-FILE-001). It
+ * stays private to the learner and is attached only when the submission or
+ * resubmission that lists its id succeeds; unused uploads expire.
+ */
+export interface PendingEvidenceUpload {
+  id: string;
+  category: "LEARNER_EVIDENCE";
+  attachmentStatus: "PENDING";
+  parentType: "TASK_ASSIGNMENT";
+  parentId: string;
+  contentType: string;
+  sizeBytes: number;
+  fileName: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+/**
+ * API-REV-002 (Wave 7P): the submission's existing fields plus its stored
+ * versions, newest first. Same version rows as API-SUB-002.
+ */
+export interface SubmissionReviewRecord extends Submission {
+  versions: SubmissionVersion[];
 }
 
 export interface SubmissionWithVersions {

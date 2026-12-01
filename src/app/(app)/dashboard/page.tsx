@@ -1,13 +1,13 @@
 "use client";
 
-import { ArrowRight, PlusIcon, ShieldCheck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ROLE_LABELS } from "@/config/navigation";
-import { SecuritySummaryModule } from "@/features/business-security/security-dashboard";
-import { SectionHeading } from "@/features/consulting/consulting-ui";
-import { ConsultingRequestPreview } from "@/features/consulting/request-preview";
+import { AdminDashboard } from "@/features/admin-dashboard/admin-dashboard";
+import { BusinessDashboard } from "@/features/business-dashboard/business-dashboard";
+import { LearnerDashboard } from "@/features/learner-dashboard/learner-dashboard";
 import { useSession } from "@/hooks/use-session";
 
 export default function DashboardPage() {
@@ -19,6 +19,17 @@ export default function DashboardPage() {
 
   const role = session.user.role;
 
+  // UI-ADM-001: Admins see the same dashboard as the canonical /admin route.
+  if (role === "ROLE_ADMIN") {
+    return <AdminDashboard />;
+  }
+
+  // UI-BIZ-001: Business users see the same dashboard as the canonical
+  // /business/dashboard route (one implementation; old /dashboard links keep working).
+  if (role === "ROLE_BUSINESS") {
+    return <BusinessDashboard />;
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -29,10 +40,8 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      {role === "ROLE_BUSINESS" && <SecuritySummaryModule />}
-
-      {role === "ROLE_BUSINESS" || role === "ROLE_ADMIN" ? (
-        <ConsultingDashboardModule audience={role === "ROLE_BUSINESS" ? "business" : "admin"} />
+      {role === "ROLE_LEARNER" ? (
+        <LearnerDashboard />
       ) : role === "ROLE_CONSULTANT" ? (
         <Card>
           <CardHeader>
@@ -48,72 +57,23 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       ) : (
+        // ROLE_MENTOR: link-only shortcut (I4) — no Mentor data is fetched here.
         <Card>
           <CardHeader>
-            <CardTitle>Your workspace is ready</CardTitle>
+            <CardTitle>Your review queue</CardTitle>
             <CardDescription>
-              Product modules for your role will appear here in a future release. This dashboard is
-              currently a foundation placeholder — no live data is shown yet.
+              Submissions waiting for review live in your review queue.
             </CardDescription>
           </CardHeader>
+          <CardContent>
+            <Button asChild variant="outline">
+              <Link href="/mentor">
+                Open review queue <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
+          </CardContent>
         </Card>
       )}
     </div>
-  );
-}
-
-/** UI-BIZ-001 / UI-ADM-001 Consulting entry point, built only from API-CON-002 / API-CON-006. */
-function ConsultingDashboardModule({ audience }: { audience: "business" | "admin" }) {
-  const business = audience === "business";
-  const href = business ? "/business/consulting" : "/admin/consulting";
-  return (
-    <Card className="max-w-4xl gap-5 py-5 [--card-spacing:--spacing(5)]">
-      <CardHeader className="border-b">
-        <SectionHeading
-          icon={ShieldCheck}
-          title={business ? "Consulting requests" : "Consulting queue"}
-          description={
-            business
-              ? "Your organisation's most recent cybersecurity requests."
-              : "Newly submitted requests waiting to be picked up for review."
-          }
-          action={
-            <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex">
-              <Link href={href}>
-                Open Consulting <ArrowRight aria-hidden="true" />
-              </Link>
-            </Button>
-          }
-        />
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <ConsultingRequestPreview
-          audience={audience}
-          status={business ? undefined : "SUBMITTED"}
-          limit={3}
-          emptyTitle={business ? "No consulting requests yet" : "No newly submitted requests"}
-          emptyDescription={
-            business
-              ? "Describe a security concern and choose a service to start your first request."
-              : "New Business requests will appear here as they are submitted."
-          }
-          emptyAction={
-            business ? (
-              <Button asChild size="sm">
-                <Link href="/business/consulting/new">
-                  <PlusIcon aria-hidden="true" /> New consulting request
-                </Link>
-              </Button>
-            ) : undefined
-          }
-          viewAllHref={href}
-        />
-        <Button asChild variant="outline" size="sm" className="sm:hidden">
-          <Link href={href}>
-            Open Consulting <ArrowRight aria-hidden="true" />
-          </Link>
-        </Button>
-      </CardContent>
-    </Card>
   );
 }

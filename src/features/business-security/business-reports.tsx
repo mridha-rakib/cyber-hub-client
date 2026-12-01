@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ChevronRight, Download, FileText, Info, ListChecks } from "lucide-react";
 import Link from "next/link";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { LoadMore } from "@/components/common/load-more";
 import { EmptyState } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
@@ -21,8 +21,14 @@ import {
   WorkspaceSkeleton,
 } from "@/features/consulting/consulting-ui";
 import { ReportStatusBadge } from "@/features/security-reports/report-status";
-import { useBusinessReport, useBusinessReports } from "@/hooks/use-business-security";
+import {
+  useBusinessReport,
+  useBusinessReports,
+  useDownloadBusinessReport,
+} from "@/hooks/use-business-security";
 import { flattenCursorPages } from "@/hooks/use-cursor-pagination";
+import { isApiError } from "@/lib/errors/api-error";
+import { type DownloadFailureView, reportDownloadErrorView } from "@/lib/files/pdf-download";
 import type { SecurityReportClientView } from "@/types/business-security";
 import { businessSecurityHref, ClientFindingItem } from "./business-security-ui";
 
@@ -62,31 +68,7 @@ export function BusinessReportList() {
         <>
           <ul className="divide-y rounded-xl ring-1 ring-foreground/10">
             {reports.map((report) => (
-              <li key={report.id}>
-                <Link
-                  href={businessSecurityHref.report(report.id)}
-                  className="group flex items-center gap-3 px-4 py-3.5 outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset sm:gap-4"
-                >
-                  <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium">Security report · Version {report.versionNo}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {report.releasedAt
-                        ? `Released ${formatConsultingDate(report.releasedAt)}`
-                        : "Released"}
-                      {" · "}
-                      <span className="font-mono">
-                        Assessment {shortReference(report.assessmentId)}
-                      </span>
-                    </p>
-                  </div>
-                  <ReportStatusBadge status={report.status} />
-                  <ChevronRight
-                    className="size-4 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                </Link>
-              </li>
+              <BusinessReportRow key={report.id} report={report} />
             ))}
           </ul>
           <LoadMore
@@ -102,25 +84,144 @@ export function BusinessReportList() {
   );
 }
 
+/** One RELEASED or SUPERSEDED report row (API-RPT-010), shared with the Business Dashboard. */
+export function BusinessReportRow({
+  report,
+  trailing,
+}: {
+  report: SecurityReportClientView;
+  trailing?: React.ReactNode;
+}) {
+  return (
+    <li className="flex items-center gap-2 pr-2">
+      <Link
+        href={businessSecurityHref.report(report.id)}
+        className="group flex min-w-0 flex-1 items-center gap-3 px-4 py-3.5 outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset sm:gap-4"
+      >
+        <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">Security report · Version {report.versionNo}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {report.releasedAt ? `Released ${formatConsultingDate(report.releasedAt)}` : "Released"}
+            {" · "}
+            <span className="font-mono">Assessment {shortReference(report.assessmentId)}</span>
+            {report.downloadAvailable && " · PDF available"}
+          </p>
+        </div>
+        <ReportStatusBadge status={report.status} />
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </Link>
+      {trailing}
+    </li>
+  );
+}
+
 /**
- * RPT-012 download gate (GAP-013 open, D6-3). The button is disabled with a
- * visible reason whenever the API says the file isn't available; there is no
- * client request path to the download endpoint, no reportPath link and no
- * generated file.
+ * API-RPT-012 (Wave 8B). The download is offered only when the API reports a
+ * released PDF (`downloadAvailable`); otherwise the button stays disabled
+ * with a visible reason. The file is fetched with the session and saved
+ * locally; there is no storage URL or reportPath link.
  */
-export function ReportDownloadControl({ report }: { report: SecurityReportClientView }) {
+export function ReportDownloadControl({
+  report,
+  compact = false,
+}: {
+  report: SecurityReportClientView;
+  /** Wave 8D: a single small button for list rows (the dashboard). */
+  compact?: boolean;
+}) {
   const reasonId = useId();
+  const download = useDownloadBusinessReport(report.id, report.versionNo);
+  const [failure, setFailure] = useState<DownloadFailureView | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  if (!report.downloadAvailable) {
+    if (compact) return null;
+    return (
+      <div className="space-y-2">
+        <Button type="button" variant="outline" disabled aria-describedby={reasonId}>
+          <Download aria-hidden="true" /> Download PDF
+        </Button>
+        <p id={reasonId} className="flex items-start gap-2 text-sm text-muted-foreground">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          The report file is not available yet.
+        </p>
+      </div>
+    );
+  }
+
+  const handleDownload = async () => {
+    setFailure(null);
+    setSaved(false);
+    try {
+      await download.mutateAsync();
+      setSaved(true);
+    } catch (error) {
+      setFailure(
+        reportDownloadErrorView(
+          isApiError(error) ? { status: error.status, code: error.code } : { status: 500 },
+        ),
+      );
+    }
+  };
+
+  if (compact) {
+    return (
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleDownload}
+          disabled={download.isPending || (failure !== null && !failure.retryable)}
+          aria-label={`Download PDF, version ${report.versionNo}`}
+        >
+          <Download aria-hidden="true" />
+          <span className="hidden sm:inline">
+            {download.isPending ? "Downloading…" : failure?.retryable ? "Try again" : "PDF"}
+          </span>
+        </Button>
+        {failure && (
+          <p className="max-w-48 text-right text-xs text-destructive" role="alert">
+            {failure.message}
+          </p>
+        )}
+        {saved && !failure && (
+          <p className="sr-only" role="status">
+            The report PDF has been downloaded.
+          </p>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-2">
-      <Button type="button" variant="outline" disabled aria-describedby={reasonId}>
-        <Download aria-hidden="true" /> Download report
+      <Button
+        type="button"
+        variant="outline"
+        onClick={handleDownload}
+        disabled={download.isPending || (failure !== null && !failure.retryable)}
+        aria-describedby={reasonId}
+      >
+        <Download aria-hidden="true" />{" "}
+        {download.isPending ? "Downloading…" : failure?.retryable ? "Try again" : "Download PDF"}
       </Button>
-      <p id={reasonId} className="flex items-start gap-2 text-sm text-muted-foreground">
-        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        {report.downloadAvailable
-          ? "The report file isn't available in this version of the platform."
-          : "The report file is not available yet."}
+      <p id={reasonId} className="text-sm text-muted-foreground">
+        {report.status === "SUPERSEDED"
+          ? "The PDF released for this earlier version, exactly as it was issued."
+          : "The full report as released to your organisation."}
       </p>
+      {failure && (
+        <p className="text-sm text-destructive" role="alert">
+          {failure.message}
+        </p>
+      )}
+      {saved && !failure && (
+        <p className="text-sm text-muted-foreground" role="status">
+          The report PDF has been downloaded.
+        </p>
+      )}
     </div>
   );
 }

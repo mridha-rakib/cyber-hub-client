@@ -11,7 +11,8 @@ import type { AssessmentStatus } from "@/types/security-work";
  * - API-RPT-005 submit-review and API-RPT-007 mark-ready: Consultant only.
  * - API-RPT-006: IN_REVIEW -> DRAFT (Consultant or Admin);
  *   READY_FOR_RELEASE -> DRAFT (Admin only).
- * - API-RPT-008 release: Admin only, always disabled while GAP-013 is open.
+ * - API-RPT-008 release: Admin only, READY_FOR_RELEASE under a COMPLETED
+ *   assessment (Wave 8B: the server generates and stores the client PDF).
  * - API-RPT-009 supersede: Admin only, RELEASED only.
  */
 export interface ReportActions {
@@ -62,6 +63,14 @@ export function submitParentLockReason(parent: AssessmentStatus | undefined): st
 export function markReadyParentLockReason(parent: AssessmentStatus | undefined): string | null {
   if (parent && parent !== "COMPLETED") {
     return "The assessment must be completed before this report can be marked ready for release.";
+  }
+  return null;
+}
+
+/** D6-5 / API-RPT-008: release needs the parent assessment COMPLETED (null = allowed or unknown). */
+export function releaseParentLockReason(parent: AssessmentStatus | undefined): string | null {
+  if (parent && parent !== "COMPLETED") {
+    return "The assessment must be completed before this report can be released.";
   }
   return null;
 }

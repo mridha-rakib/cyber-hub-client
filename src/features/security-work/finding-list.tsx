@@ -10,6 +10,7 @@ import {
   formatConsultingDateTime,
 } from "@/features/consulting/consulting-labels";
 import { ConsultingQueryError, RequestListSkeleton } from "@/features/consulting/consulting-ui";
+import { SCORE_CATEGORY_INFO } from "@/features/security-score/bmss";
 import type { OperationalAudience } from "@/hooks/use-consulting";
 import { flattenCursorPages } from "@/hooks/use-cursor-pagination";
 import { useFindings } from "@/hooks/use-security-work";
@@ -194,6 +195,15 @@ function FindingRow({ audience, finding }: { audience: OperationalAudience; find
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <SeverityBadge severity={finding.severity} />
             <FindingStatusBadge status={finding.status} />
+            {finding.scoreCategory ? (
+              <span className="text-xs text-muted-foreground">
+                {SCORE_CATEGORY_INFO[finding.scoreCategory].label}
+              </span>
+            ) : (
+              <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+                Uncategorised — needed for scoring
+              </span>
+            )}
           </div>
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <span>Recorded {formatConsultingDate(finding.createdAt)}</span>

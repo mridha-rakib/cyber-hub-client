@@ -6,11 +6,24 @@ import { ErrorState, NotFoundState, PageLoading } from "@/components/common/stat
 import { StatusBadge } from "@/components/common/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ReviewerGate } from "@/features/submission-review/reviewer-gate";
 import { useCompletion, useEvaluateCompletion } from "@/hooks/use-internship";
 import { isApiError } from "@/lib/errors/api-error";
 
+/**
+ * UI-MEN-003. API-COMP-001/002 allow Mentor (assigned) and Admin, so the
+ * completion hooks mount only after `ReviewerGate` admits one of them.
+ */
 export default function CompletionEvaluationPage() {
   const { enrollmentId } = useParams<{ enrollmentId: string }>();
+  return (
+    <ReviewerGate>
+      <CompletionEvaluation enrollmentId={enrollmentId} />
+    </ReviewerGate>
+  );
+}
+
+function CompletionEvaluation({ enrollmentId }: { enrollmentId: string }) {
   const { data: enrollment, isPending, isError, error, refetch } = useCompletion(enrollmentId);
   const evaluate = useEvaluateCompletion(enrollmentId);
 

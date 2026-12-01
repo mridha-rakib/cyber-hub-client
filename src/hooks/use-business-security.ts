@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { useCursorPagination } from "@/hooks/use-cursor-pagination";
 import {
@@ -82,3 +82,27 @@ export const useBusinessReport = (reportId: string) =>
     queryFn: () => businessSecurityService.getReport(reportId),
     enabled: Boolean(reportId),
   });
+
+/**
+ * Wave 8B API-RPT-012: download the released report PDF and save it through a
+ * short-lived object URL (revoked right after the save starts).
+ */
+export function useDownloadBusinessReport(reportId: string, versionNo: number) {
+  return useMutation({
+    mutationFn: async () => {
+      const { blob, fileName } = await businessSecurityService.downloadReport(reportId, versionNo);
+      const url = URL.createObjectURL(blob);
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = fileName;
+        link.rel = "noopener";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      }
+    },
+  });
+}

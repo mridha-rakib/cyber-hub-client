@@ -3,6 +3,8 @@ import type { CursorPage } from "@/types/api";
 import type {
   AdminResource,
   PublicResource,
+  ResourceBookmark,
+  ResourceBookmarkSaved,
   ResourceCreateInput,
   ResourceStatus,
   ResourceUpdateInput,
@@ -21,6 +23,12 @@ export interface PublicResourceListParams {
   tag?: string;
   featured?: boolean;
   sort?: "recent" | "featured";
+  cursor?: string;
+  limit?: number;
+}
+
+/** API-RES-003 accepts only these two query keys. */
+export interface ResourceBookmarkListParams {
   cursor?: string;
   limit?: number;
 }
@@ -58,7 +66,8 @@ function toQuery(params: Record<string, unknown>): string {
 
 /**
  * Typed wrappers around the accepted Wave 7C resource endpoints
- * (API-RES-001/002, API-ADMRES-001..007). Every write to an existing record
+ * (API-RES-001/002, API-ADMRES-001..007) and the Wave 7G learner bookmark
+ * endpoints (API-RES-003/004/005). Every write to an existing record
  * carries the `expectedStateVersion` the screen last displayed (UI-DEC-030);
  * nothing here retries a mutation.
  */
@@ -70,6 +79,29 @@ export const resourceService = {
 
   async getPublished(resourceId: string): Promise<PublicResource> {
     return unwrap(api.get(`/resources/${resourceId}`));
+  },
+
+  // --- Learner bookmarks (Wave 7G, API-RES-003/004/005) -------------------
+  /** Own bookmarks of currently PUBLISHED resources, newest first. */
+  async listBookmarks(
+    params: ResourceBookmarkListParams = {},
+    options: { signal?: AbortSignal } = {},
+  ): Promise<CursorPage<ResourceBookmark>> {
+    return unwrapPage(
+      api.get(`/me/resource-bookmarks${toQuery(params as Record<string, unknown>)}`, {
+        signal: options.signal,
+      }),
+    );
+  },
+
+  /** Idempotent: 201 when newly saved, 200 when it was already saved. No request body. */
+  async saveBookmark(resourceId: string): Promise<ResourceBookmarkSaved> {
+    return unwrap(api.put(`/me/resource-bookmarks/${resourceId}`));
+  },
+
+  /** Idempotent: 204 whether or not the bookmark existed. */
+  async removeBookmark(resourceId: string): Promise<void> {
+    await api.delete(`/me/resource-bookmarks/${resourceId}`);
   },
 
   // --- Admin management (API-ADMRES-001..007) -----------------------------

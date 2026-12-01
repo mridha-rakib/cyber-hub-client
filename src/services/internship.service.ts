@@ -1,10 +1,12 @@
 import { api } from "@/services/api";
+import type { CursorPage } from "@/types/api";
 import type {
   AcceptApplicationResult,
   Internship,
   InternshipApplication,
   InternshipEnrollment,
   Submission,
+  SubmissionReviewRecord,
   SubmissionWithVersions,
   Task,
   TaskAssignment,
@@ -17,6 +19,17 @@ interface Envelope<T> {
   requestId: string;
 }
 
+/** API-SUB-001 body. `storedObjectIds`: the learner's own pending uploads (Wave 7Z). */
+export interface SubmissionCreateInput {
+  evidenceText?: string;
+  storedObjectIds?: string[];
+}
+
+/** API-SUB-003 body. */
+export interface SubmissionResubmitInput extends SubmissionCreateInput {
+  expectedStateVersion: number;
+}
+
 export interface ListParams {
   cursor?: string;
   limit?: number;
@@ -25,6 +38,14 @@ export interface ListParams {
 async function unwrap<T>(promise: Promise<{ data: Envelope<T> }>): Promise<T> {
   const response = await promise;
   return response.data.data;
+}
+
+/** Keeps the contract page metadata (API-DEC-006) for Load More screens. */
+async function unwrapPage<T>(
+  promise: Promise<{ data: Envelope<T[]> & { meta: CursorPage<T>["meta"] } }>,
+): Promise<CursorPage<T>> {
+  const response = await promise;
+  return { data: response.data.data, meta: response.data.meta };
 }
 
 function toQuery(params: Record<string, unknown>): string {
@@ -48,6 +69,11 @@ export const internshipService = {
     return unwrap(api.get(`/internships${toQuery(params as Record<string, unknown>)}`));
   },
 
+  /** API-INT-001 cursor page (Wave 8H: createdAt desc, id desc). */
+  async listPublishedPage(params: ListParams = {}): Promise<CursorPage<Internship>> {
+    return unwrapPage(api.get(`/internships${toQuery(params as Record<string, unknown>)}`));
+  },
+
   async getPublished(internshipId: string): Promise<Internship> {
     return unwrap(api.get(`/internships/${internshipId}`));
   },
@@ -68,6 +94,15 @@ export const internshipService = {
     );
   },
 
+  /** API-APP-002 cursor page (Wave 7J); listOwnApplications keeps returning the array. */
+  async listOwnApplicationsPage(
+    params: ListParams & { status?: string } = {},
+  ): Promise<CursorPage<InternshipApplication>> {
+    return unwrapPage(
+      api.get(`/me/internship-applications${toQuery(params as Record<string, unknown>)}`),
+    );
+  },
+
   async getOwnApplication(applicationId: string): Promise<InternshipApplication> {
     return unwrap(api.get(`/me/internship-applications/${applicationId}`));
   },
@@ -75,6 +110,13 @@ export const internshipService = {
   // --- Learner: enrollments / tasks -------------------------------------
   async listOwnEnrollments(params: ListParams = {}): Promise<InternshipEnrollment[]> {
     return unwrap(
+      api.get(`/me/internship-enrollments${toQuery(params as Record<string, unknown>)}`),
+    );
+  },
+
+  /** API-ENR-001 cursor page (Wave 7K); listOwnEnrollments keeps returning the array. */
+  async listOwnEnrollmentsPage(params: ListParams = {}): Promise<CursorPage<InternshipEnrollment>> {
+    return unwrapPage(
       api.get(`/me/internship-enrollments${toQuery(params as Record<string, unknown>)}`),
     );
   },
@@ -88,18 +130,15 @@ export const internshipService = {
   },
 
   // --- Learner: submissions ----------------------------------------------
-  async createSubmission(assignmentId: string, evidenceText: string): Promise<Submission> {
-    return unwrap(api.post(`/me/task-assignments/${assignmentId}/submission`, { evidenceText }));
+  async createSubmission(assignmentId: string, input: SubmissionCreateInput): Promise<Submission> {
+    return unwrap(api.post(`/me/task-assignments/${assignmentId}/submission`, input));
   },
 
   async getOwnSubmission(submissionId: string): Promise<SubmissionWithVersions> {
     return unwrap(api.get(`/me/submissions/${submissionId}`));
   },
 
-  async resubmit(
-    submissionId: string,
-    input: { expectedStateVersion: number; evidenceText: string },
-  ): Promise<Submission> {
+  async resubmit(submissionId: string, input: SubmissionResubmitInput): Promise<Submission> {
     return unwrap(api.post(`/me/submissions/${submissionId}/resubmit`, input));
   },
 
@@ -108,7 +147,14 @@ export const internshipService = {
     return unwrap(api.get(`/review/submissions${toQuery(params as Record<string, unknown>)}`));
   },
 
-  async getReview(submissionId: string): Promise<Submission> {
+  /** API-REV-001 cursor page (Wave 7J); listReview keeps returning the array. */
+  async listReviewPage(
+    params: ListParams & { status?: string; internshipId?: string } = {},
+  ): Promise<CursorPage<Submission>> {
+    return unwrapPage(api.get(`/review/submissions${toQuery(params as Record<string, unknown>)}`));
+  },
+
+  async getReview(submissionId: string): Promise<SubmissionReviewRecord> {
     return unwrap(api.get(`/review/submissions/${submissionId}`));
   },
 
@@ -157,6 +203,13 @@ export const internshipService = {
     return unwrap(api.get(`/admin/internships${toQuery(params as Record<string, unknown>)}`));
   },
 
+  /** API-INT-009 cursor page (Wave 8H): status?, q?, cursor?, limit?. */
+  async listAdminInternshipsPage(
+    params: ListParams & { status?: string; q?: string } = {},
+  ): Promise<CursorPage<Internship>> {
+    return unwrapPage(api.get(`/admin/internships${toQuery(params as Record<string, unknown>)}`));
+  },
+
   async getAdminInternship(internshipId: string): Promise<Internship> {
     return unwrap(api.get(`/admin/internships/${internshipId}`));
   },
@@ -169,6 +222,17 @@ export const internshipService = {
     completionCriteria: unknown[];
   }): Promise<Internship> {
     return unwrap(api.post("/admin/internships", input));
+  },
+
+  /**
+   * API-INT-004 (Wave 7O). Sends only the fields being edited plus the version
+   * last read; the server allows content edits only while DRAFT (409 otherwise).
+   */
+  async updateInternship(
+    internshipId: string,
+    input: { expectedStateVersion: number; title?: string; description?: string },
+  ): Promise<Internship> {
+    return unwrap(api.patch(`/admin/internships/${internshipId}`, input));
   },
 
   async publishInternship(internshipId: string, expectedStateVersion: number): Promise<Internship> {
@@ -209,6 +273,11 @@ export const internshipService = {
     return unwrap(api.post(`/admin/internships/${internshipId}/tasks`, input));
   },
 
+  /** API-TSK-003 (Wave 7O). Partial update: omitted fields stay unchanged. */
+  async updateTask(taskId: string, input: { title?: string; description?: string }): Promise<Task> {
+    return unwrap(api.patch(`/admin/tasks/${taskId}`, input));
+  },
+
   async deleteTask(taskId: string): Promise<void> {
     await api.delete(`/admin/tasks/${taskId}`);
   },
@@ -218,6 +287,15 @@ export const internshipService = {
     params: ListParams & { status?: string; internshipId?: string } = {},
   ): Promise<InternshipApplication[]> {
     return unwrap(
+      api.get(`/admin/internship-applications${toQuery(params as Record<string, unknown>)}`),
+    );
+  },
+
+  /** API-APP-004 cursor page (Wave 7J); listAdminApplications keeps returning the array. */
+  async listAdminApplicationsPage(
+    params: ListParams & { status?: string; internshipId?: string } = {},
+  ): Promise<CursorPage<InternshipApplication>> {
+    return unwrapPage(
       api.get(`/admin/internship-applications${toQuery(params as Record<string, unknown>)}`),
     );
   },

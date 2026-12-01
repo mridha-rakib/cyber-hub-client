@@ -1,3 +1,4 @@
+import type { CoveragePayload } from "@/features/security-score/bmss";
 import { api } from "@/services/api";
 import type { CursorPage } from "@/types/api";
 import type { SecurityScoreView } from "@/types/business-security";
@@ -44,10 +45,9 @@ function toQuery(params: object): string {
 
 /**
  * Consultant/Admin operational report and score operations (API Contract
- * v1.5). Server-derived fields are never sent. Report release (API-RPT-008)
- * is deliberately absent: it needs a stored artifact that cannot exist while
- * GAP-013 is open, so the release control is disabled (D6D-3) and has no
- * request path at all.
+ * v1.5). Server-derived fields are never sent. Wave 8B: report release
+ * (API-RPT-008) generates and stores the client PDF on the server, so only
+ * expectedStateVersion is sent (no storedObjectId, contract deviation D8B-1).
  */
 export const securityReportService = {
   // API-RPT-013
@@ -88,6 +88,11 @@ export const securityReportService = {
     unwrap<OperationalReport>(
       api.post(`/reports/${reportId}/return-to-draft`, { expectedStateVersion, reason }),
     ),
+  // API-RPT-008 (Admin) — the server renders, stores and links the PDF in the release transaction.
+  release: (reportId: string, expectedStateVersion: number) =>
+    unwrap<OperationalReport>(
+      api.post(`/admin/reports/${reportId}/release`, { expectedStateVersion }),
+    ),
   // API-RPT-009 (Admin)
   supersede: (reportId: string, expectedStateVersion: number, replacementReportId: string) =>
     unwrap<OperationalReport>(
@@ -104,9 +109,15 @@ export const securityScoreService = {
     unwrapPage<SecurityScoreView>(
       api.get(`/assessments/${assessmentId}/security-scores${toQuery(params)}`),
     ),
-  // API-SCR-001 — returns 409 SCORE_METHODOLOGY_NOT_CONFIGURED while GAP-009 is open.
-  calculate: (assessmentId: string, methodologyVersion: string) =>
+  // API-SCR-001 (Wave 8C): methodology version + coverage only; the server derives every number.
+  calculate: (assessmentId: string, input: ScoreCalculateInput) =>
     unwrap<SecurityScoreView>(
-      api.post(`/assessments/${assessmentId}/security-scores/calculate`, { methodologyVersion }),
+      api.post(`/assessments/${assessmentId}/security-scores/calculate`, input),
     ),
 };
+
+/** API-SCR-001 SecurityScoreCalculateInput (Wave 8C D8C-3). */
+export interface ScoreCalculateInput {
+  methodologyVersion: string;
+  coverage: CoveragePayload;
+}

@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  SCORE_CATEGORY_IDS,
+  SCORE_CLASSIFICATIONS,
+  type ScoreCategoryId,
+} from "@/features/security-score/bmss";
 
 import { CONSULTING_SERVICES } from "@/types/consulting";
 import { ASSESSMENT_STATUSES, FINDING_SEVERITIES, FINDING_STATUSES } from "@/types/security-work";
@@ -49,6 +54,19 @@ export const securityScoreViewSchema = z.object({
   backupRecoveryScore: scoreValue.nullable(),
   methodologyVersion: z.string(),
   calculatedAt: timestamp,
+  /** Wave 8C: the approved band; null for snapshots without one (never fabricated). */
+  classification: z.enum(SCORE_CLASSIFICATIONS).nullable(),
+  /** Wave 8C: status-only coverage per category; null for older snapshots. */
+  categoryCoverage: z
+    .object(
+      Object.fromEntries(
+        SCORE_CATEGORY_IDS.map((id) => [id, z.enum(["ASSESSED", "NOT_APPLICABLE"])]),
+      ) as Record<
+        ScoreCategoryId,
+        z.ZodEnum<{ ASSESSED: "ASSESSED"; NOT_APPLICABLE: "NOT_APPLICABLE" }>
+      >,
+    )
+    .nullable(),
 });
 
 /** SecurityDashboardView (D6C-1): exactly four properties. */

@@ -1,12 +1,15 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Award,
+  Bookmark,
   BookOpen,
   Briefcase,
   BriefcaseBusiness,
   Building2,
+  ChartColumn,
   ClipboardCheck,
   GraduationCap,
+  HandCoins,
   LayoutDashboard,
   ScrollText,
   ShieldAlert,
@@ -48,10 +51,11 @@ export const ROLE_NAVIGATION: Record<Role, NavItem[]> = {
     { label: "Career Listings", href: "/careers", icon: BriefcaseBusiness },
     { label: "Employer Opportunities", href: "/opportunities", icon: BriefcaseBusiness },
     { label: "Learning Resources", href: "/resources", icon: BookOpen },
+    { label: "Saved Resources", href: "/dashboard/resources/bookmarks", icon: Bookmark },
     { label: "Course Deals", href: "/courses", icon: GraduationCap },
   ],
   ROLE_BUSINESS: [
-    { label: "Dashboard", href: ROUTES.dashboard, icon: LayoutDashboard },
+    { label: "Dashboard", href: "/business/dashboard", icon: LayoutDashboard },
     { label: "Career Listings", href: "/business/career-listings", icon: Briefcase },
     { label: "Opportunities", href: "/business/opportunities", icon: BriefcaseBusiness },
     { label: "Talent Directory", href: "/business/talent", icon: Users },
@@ -68,15 +72,18 @@ export const ROLE_NAVIGATION: Record<Role, NavItem[]> = {
     { label: "Assessments", href: "/consultant/assessments", icon: ClipboardCheck },
   ],
   ROLE_ADMIN: [
-    { label: "Dashboard", href: ROUTES.dashboard, icon: LayoutDashboard },
+    { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
+    { label: "Platform Analytics", href: "/admin/analytics", icon: ChartColumn },
     { label: "Internship Programmes", href: "/admin/internships", icon: UserCog },
     { label: "Internship Applications", href: "/admin/internship-applications", icon: UserCog },
+    { label: "Submission Reviews", href: "/admin/reviews/submissions", icon: ClipboardCheck },
     { label: "Career Moderation", href: "/admin/career-listings", icon: UserCog },
     { label: "Opportunity Moderation", href: "/admin/opportunities", icon: UserCog },
     { label: "Learning Resources", href: "/admin/resources", icon: BookOpen },
     { label: "Course Deals", href: "/admin/courses", icon: GraduationCap },
     { label: "Consulting", href: "/admin/consulting", icon: ShieldCheck },
     { label: "Security Assessments", href: "/admin/assessments", icon: ClipboardCheck },
+    { label: "Donations", href: "/admin/donations", icon: HandCoins },
     { label: "Users", href: "/admin/users", icon: Users },
     { label: "Employers / Businesses", href: "/admin/employers", icon: Building2 },
     { label: "Audit Logs", href: "/admin/audit-logs", icon: ScrollText },
@@ -92,15 +99,17 @@ export const ROLE_LABELS: Record<Role, string> = {
 };
 
 /**
- * Single deterministic post-login destination for every role today — all
- * roles land on the same shared `/dashboard` shell (see Wave 25). Kept as an
- * explicit typed map (not a hardcoded string in the login flow) so a future
+ * Single deterministic post-login destination per role. Learner and Mentor
+ * land on the shared `/dashboard` shell; Business, Consultant and Admin land
+ * on their own dashboards (`/business/dashboard` — UI-BIZ-001, Wave 8D;
+ * `/consultant`; `/admin` — UI-ADM-001, Wave 7I). Kept as
+ * an explicit typed map (not a hardcoded string in the login flow) so a
  * per-role landing route is a one-line change here, not a scattered one.
  */
 export const ROLE_LANDING_ROUTE: Record<Role, string> = {
   ROLE_LEARNER: ROUTES.dashboard,
-  ROLE_BUSINESS: ROUTES.dashboard,
+  ROLE_BUSINESS: "/business/dashboard",
   ROLE_MENTOR: ROUTES.dashboard,
   ROLE_CONSULTANT: "/consultant",
-  ROLE_ADMIN: ROUTES.dashboard,
+  ROLE_ADMIN: "/admin",
 };

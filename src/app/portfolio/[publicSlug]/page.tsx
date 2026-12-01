@@ -8,8 +8,30 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { APP_NAME } from "@/constants";
+import { safeHref } from "@/features/portfolio/portfolio-editing";
 import { usePublicPortfolio } from "@/hooks/use-portfolio";
 import { isApiError } from "@/lib/errors/api-error";
+
+/**
+ * Wave 8H: a stored URL becomes a link only when it is a safe http(s) URL;
+ * anything else (e.g. a value saved before URL validation existed) is shown
+ * as plain text, never as an executable href.
+ */
+function ExternalLink({ url, label }: { url: string; label?: string | null }) {
+  const href = safeHref(url);
+  const text = label || url;
+  if (!href) return <span className="break-all text-sm text-muted-foreground">{text}</span>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="break-all text-sm underline underline-offset-4"
+    >
+      {text}
+    </a>
+  );
+}
 
 /**
  * UI-PUB-019. Renders ONLY the backend's `PublicPortfolioView` DTO — never
@@ -50,6 +72,31 @@ export default function PublicPortfolioPage() {
                           <CardDescription>{project.description}</CardDescription>
                         )}
                       </CardHeader>
+                      {(project.skills.length > 0 || project.links.length > 0) && (
+                        <CardContent className="flex flex-col gap-2">
+                          {project.skills.length > 0 && (
+                            <ul className="flex flex-wrap gap-1.5" aria-label="Project skills">
+                              {project.skills.map((skill) => (
+                                <li
+                                  key={skill}
+                                  className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+                                >
+                                  {skill}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {project.links.length > 0 && (
+                            <ul className="flex flex-col gap-1" aria-label="Project links">
+                              {project.links.map((url) => (
+                                <li key={url}>
+                                  <ExternalLink url={url} />
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </CardContent>
+                      )}
                     </Card>
                   ))}
                 </div>
@@ -108,6 +155,11 @@ export default function PublicPortfolioPage() {
                         <CardTitle className="text-base">{cert.title}</CardTitle>
                         {cert.issuer && <CardDescription>{cert.issuer}</CardDescription>}
                       </CardHeader>
+                      {cert.credentialUrl && (
+                        <CardContent>
+                          <ExternalLink url={cert.credentialUrl} label="View credential" />
+                        </CardContent>
+                      )}
                     </Card>
                   ))}
                 </div>
@@ -151,15 +203,7 @@ export default function PublicPortfolioPage() {
                 <h2 className="text-lg font-medium">Links</h2>
                 <div className="flex flex-col gap-1">
                   {data.links.map((link) => (
-                    <a
-                      key={link.id}
-                      href={link.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-sm underline underline-offset-4"
-                    >
-                      {link.label || link.url}
-                    </a>
+                    <ExternalLink key={link.id} url={link.url} label={link.label} />
                   ))}
                 </div>
               </section>

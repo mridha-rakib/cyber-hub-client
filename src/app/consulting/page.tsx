@@ -1,19 +1,6 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
-import {
-  ArrowRight,
-  Building2,
-  Cloud,
-  FileText,
-  Globe,
-  LockKeyhole,
-  MailWarning,
-  Network,
-  ScanSearch,
-  ShieldCheck,
-  Target,
-} from "lucide-react";
+import { ArrowRight, Building2, LockKeyhole, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -21,22 +8,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ROLE_LANDING_ROUTE } from "@/config/navigation";
 import { APP_NAME, ROUTES } from "@/constants";
-import {
-  CONSULTING_SERVICE_DESCRIPTIONS,
-  CONSULTING_SERVICE_LABELS,
-} from "@/features/consulting/consulting-labels";
+import { ServiceCatalogue } from "@/features/public-site/service-catalogue";
 import { useSession } from "@/hooks/use-session";
-import { CONSULTING_SERVICES, type ConsultingService } from "@/types/consulting";
-
-const SERVICE_ICONS: Record<ConsultingService, LucideIcon> = {
-  WEBSITE_ASSESSMENT: Globe,
-  NETWORK_ASSESSMENT: Network,
-  VULNERABILITY_ASSESSMENT: ScanSearch,
-  PHISHING_AWARENESS: MailWarning,
-  CLOUD_REVIEW: Cloud,
-  CYBER_RISK_ASSESSMENT: Target,
-  SECURITY_DOCUMENTATION: FileText,
-};
 
 const FLOW = [
   {
@@ -135,28 +108,7 @@ export default function PublicConsultingPage() {
               reviewed before any work is agreed.
             </p>
           </div>
-          <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {CONSULTING_SERVICES.map((service) => {
-              const Icon = SERVICE_ICONS[service];
-              return (
-                <li key={service}>
-                  <Card className="h-full gap-3 py-5 [--card-spacing:--spacing(5)]">
-                    <CardContent className="space-y-3">
-                      <span className="flex size-9 items-center justify-center rounded-lg bg-muted">
-                        <Icon className="size-4" aria-hidden="true" />
-                      </span>
-                      <div>
-                        <h3 className="font-medium">{CONSULTING_SERVICE_LABELS[service]}</h3>
-                        <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                          {CONSULTING_SERVICE_DESCRIPTIONS[service]}
-                        </p>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </li>
-              );
-            })}
-          </ul>
+          <ServiceCatalogue />
         </section>
 
         <section className="border-y bg-muted/30">
